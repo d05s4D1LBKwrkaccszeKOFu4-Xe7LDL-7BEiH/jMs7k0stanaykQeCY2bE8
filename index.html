@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Костанай – Аналитическая карта</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/noUiSlider/15.7.1/nouislider.min.css" />
+
+<style>
+    html,body{margin:0;padding:0;height:100%; overflow: hidden; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;}
+    #map{position:absolute;top:0;left:0;width:100%;height:100%;z-index:1;background:#f8f9fa}
+    
+    /* Ссылка на внешнюю карту */
+    .external-link-btn {
+        position: absolute; top: 20px; right: 60px; z-index: 1000;
+        background: #ffffff; padding: 8px 15px; border-radius: 20px;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.1); text-decoration: none;
+        color: #333; font-size: 13px; font-weight: 600; border: 1px solid #ddd;
+        transition: all 0.2s; display: flex; align-items: center; gap: 6px;
+    }
+    .external-link-btn:hover { background: #f8f9fa; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+
+    /* Рубрикатор слева */
+    .metrics-control-left{
+        position:absolute;top:20px;left:20px;background:rgba(255,255,255,0.95);
+        padding:15px; border-radius:12px; box-shadow:0 8px 30px rgba(0,0,0,0.12);
+        z-index:1000; display:flex;flex-direction:column; gap:8px; width:280px;
+        backdrop-filter: blur(5px); max-height: 60vh; overflow-y: auto;
+    }
+    
+    details { margin-bottom: 0; border-bottom: 1px solid #f0f0f0; padding-bottom: 8px; }
+    details:last-child { border-bottom: none; }
+    summary { 
+        font-size: 13px; font-weight: 700; color: #444; text-transform: uppercase; letter-spacing: 0.5px;
+        cursor: pointer; padding: 8px 0; list-style: none; display: flex; justify-content: space-between; align-items: center;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: '+'; font-size: 16px; color: #777; font-weight: 400; }
+    details[open] summary::after { content: '−'; }
+
+    .metrics-group { display: flex; flex-direction: column; gap: 6px; margin-top: 5px; padding-left: 5px;}
+
+    .metrics-control-left button.metric-btn{
+        padding:8px 12px; background:transparent; border:1px solid transparent; border-radius:6px;
+        cursor:pointer; font-size:13px; text-align:left; transition:all .2s; width: 100%; color: #555;
+    }
+    .metrics-control-left button.metric-btn:hover{ background:#f3f4f6; color: #000; }
+    .metrics-control-left button.metric-btn.active{
+        background:#eef2ff; color:#3b82f6; border-color:#dbeafe; font-weight: 600;
+    }
+
+    /* Описание */
+    .description-panel {
+        position: absolute; bottom: 30px; left: 20px; width: 320px;
+        background: rgba(255, 255, 255, 0.95); padding: 20px; border-radius: 12px;
+        box-shadow: 0 4px 25px rgba(0,0,0,0.15); z-index: 999; 
+        font-size: 13px; color: #444; line-height: 1.5; backdrop-filter: blur(4px);
+        display: none; border-left: 4px solid #3b82f6;
+        max-height: 35vh; overflow-y: auto;
+    }
+    .desc-title { font-weight: 800; color: #1e293b; margin-bottom: 8px; display: block; font-size: 15px;}
+
+    /* Панель маршрутов */
+    #routes-panel {
+        display: none; flex-wrap: wrap; gap: 4px; margin-top: 5px; padding: 5px;
+        background: #f8fafc; border-radius: 6px;
+    }
+    .route-select-btn {
+        padding: 3px 8px; font-size: 11px; font-weight: 600; border: 1px solid #e2e8f0;
+        background: white; color: #64748b; border-radius: 4px; cursor: pointer; flex: 1 0 auto; text-align: center;
+    }
+    .route-select-btn.active { background: #3b82f6; color: white; border-color: #2563eb; }
+
+    /* Панель диаграмм - ФИКСИРОВАННАЯ */
+    .chart-panel {
+        position: absolute; top: 70px; right: 20px;
+        background: white; padding: 15px; border-radius: 12px;
+        box-shadow: 0 6px 20px rgba(0,0,0,0.1); z-index: 1000;
+        width: 260px; display: none;
+        transition: none !important;
+        animation: none !important;
+    }
+    .chart-panel h4 { margin: 0 0 10px 0; font-size: 13px; color: #333; text-align: center; font-weight: 700;}
+    
+    .chart-container { position: relative; height: 200px; width: 100%; }
+
+    /* Легенда */
+    .legend{
+        position:absolute; bottom:30px; right:20px; background:white; padding:15px; border-radius:12px;
+        box-shadow:0 4px 20px rgba(0,0,0,.1); font-size:12px; width:220px; z-index:999;
+    }
+    .legend-title{ margin-bottom:12px; font-size:13px; color:#1e293b; font-weight: 700; }
+    
+    /* Слайдер */
+    #slider-container { margin-top: 25px; margin-bottom: 10px; padding: 0 5px; }
+    .noUi-connect { background: #3b82f6; }
+    .noUi-handle { height: 18px; width: 18px; top: -7px; right: -9px; border-radius: 50%; box-shadow: 0 2px 5px rgba(0,0,0,0.2); cursor: grab;}
+    .legend-labels { display: flex; justify-content: space-between; margin-top: 5px; color: #64748b; font-size: 10px; }
+    .legend-item { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+    .legend-color { width: 16px; height: 16px; border-radius: 4px; }
+
+    /* Попапы */
+    .leaflet-popup-content-wrapper{ border-radius:8px !important; box-shadow:0 10px 30px rgba(0,0,0,0.2)!important; padding: 0 !important; overflow: hidden; }
+    .leaflet-popup-content { margin: 0 !important; width: 100% !important; }
+    .popup-header{ background:#3b82f6; color:white; padding:10px 15px; font-size:14px; font-weight: 700; }
+    .popup-body { padding: 0; max-height: 300px; overflow-y: auto; }
+    .popup-table { width: 100%; border-collapse: collapse; }
+    .popup-table tr { border-bottom: 1px solid #f1f5f9; }
+    .popup-table td { padding: 6px 12px; font-size: 12px; }
+    .popup-key { color: #64748b; width: 50%; }
+    .popup-val { color: #0f172a; font-weight: 600; text-align: right; }
+</style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<a href="https://d05s4d1lbkwrkaccszekofu4-xe7ldl-7beih.github.io/trademappAA7_F2552/" target="_blank" class="external-link-btn">
+    Карта Казахстана
+</a>
+
+<div class="description-panel" id="descPanel">
+    <span class="desc-title" id="descTitle">Заголовок</span>
+    <span id="descText">Текст описания...</span>
+</div>
+
+<div class="chart-panel" id="chartPanel">
+    <h4 id="chartTitle">Статистика</h4>
+    <div class="chart-container">
+        <canvas id="infoChart"></canvas>
+    </div>
+</div>
+
+<div class="metrics-control-left" id="accordion">
+    
+    <details open>
+        <summary>Здания</summary>
+        <div class="metrics-group">
+            <button class="metric-btn active" data-type="builds" data-metric="level">Этажность зданий</button>
+            <button class="metric-btn" data-type="builds" data-metric="year">Год постройки</button>
+        </div>
+    </details>
+
+    <details>
+        <summary>Земля и Население</summary>
+        <div class="metrics-group">
+            <button class="metric-btn" data-type="cadastre" data-metric="cadastre">Земельные участки</button>
+            <button class="metric-btn" data-type="districts" data-metric="density_popul">Плотность населения</button>
+            <button class="metric-btn" data-type="districts" data-metric="density_gsi">Плотность застройки (GSI)</button>
+        </div>
+    </details>
+
+    <details>
+        <summary>Социальные объекты</summary>
+        <div class="metrics-group">
+            <button class="metric-btn" data-type="social" data-metric="schools">Школы</button>
+            <button class="metric-btn" data-type="social" data-metric="detsad">Детские сады</button>
+        </div>
+    </details>
+
+    <details>
+        <summary>Транспорт</summary>
+        <div class="metrics-group">
+            <button class="metric-btn" data-type="districts" data-metric="density_rds">Плотность УДС</button>
+            <button class="metric-btn" data-type="transport" data-metric="transport">Общественный транспорт</button>
+            <div id="routes-panel"></div>
+        </div>
+    </details>
+
+    <details>
+        <summary>Коммерческая активность</summary>
+        <div class="metrics-group">
+             <button class="metric-btn" data-type="heat" data-metric="commercial">Концентрация коммерческих объектов</button>
+             <button class="metric-btn" data-type="districts" data-metric="real_estate">Недвижимость</button>
+        </div>
+    </details>
+
+    <details>
+        <summary>Безопасность</summary>
+        <div class="metrics-group">
+            <button class="metric-btn" data-type="districts" data-metric="crime_density">Плотность правонарушений</button>
+            <button class="metric-btn" data-type="heat_crime" data-metric="crime_heat">Тепловая карта преступлений</button>
+        </div>
+    </details>
+
+</div>
+
+<div class="legend" id="legend"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.heat/0.2.0/leaflet-heat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/noUiSlider/15.7.1/nouislider.min.js"></script>
+
+<script>
+// --- Данные для диаграмм ---
+const chartDataSources = {
+    land: {
+        labels: ["Инфраструктура", "Пром. и произв.", "Жилая застройка", "Садоводство", "Прочее"],
+        values: [7920, 5746, 1634, 1541, 1518],
+        colors: ['#64748b', '#94a3b8', '#3b82f6', '#10b981', '#cbd5e1']
+    },
+    crime: {
+        labels: ["Кража", "Мошенничество", "Мелкое хищение", "Наркотики", "Причинение вреда"],
+        values: [4701, 4025, 716, 480, 423],
+        colors: ['#ef4444', '#f87171', '#fca5a5', '#fecaca', '#fee2e2']
+    }
+};
+
+// --- Текстовые описания ---
+const descriptions = {
+    level: "Большая часть городской территории занята домами 1–5 этажей. Высотки (от 12 этажей) — редкость и находятся только в ограниченных зонах.",
+    year: "Центр города сформирован зданиями советских лет. Спальные районы — от позднесоветских до постсоветских застроек. Современный район на севере — самый новый.",
+    cadastre: "На долю инфраструктуры и промышленности приходится две трети земельного фонда. Жилая застройка занимает около 8%.",
+    density_popul: "Частный сектор создает разрывы в городской структуре. ИЖС сдерживает развитие центра. Требуется реновация и создание общественных пространств.",
+    density_gsi: "Высокий GSI часто означает промзоны. Наиболее живые участки там, где высокий GSI совпадает с высокой плотностью населения.",
+    density_rds: "Улично-дорожная сеть имеет хороший каркас в центре, но слабую связность в новых районах и промзонах.",
+    transport: "Сеть ОТ развита по магистралям, но слабо охватывает окраины. Требуется развитие локальных маршрутов.",
+    crime_density: "Криминальная активность выше в центре и транзитных зонах. Периферия спокойнее.",
+    crime_heat: "Карта показывает места концентрации инцидентов. Синий цвет — спокойные зоны, красный — горячие точки, требующие внимания.",
+    commercial: "Низкая активность: Спальные районы.<br>Высокая активность: Исторический центр, ТРЦ, рынки.",
+    real_estate: "Стоимость жилья по районам (за кв. м). Светлые тона — более доступное жилье, насыщенные сине-зеленые — элитные районы.",
+    schools: "Школы с зонами 500м пешеходной доступности.",
+    detsad: "Детские сады с зонами 300м доступности."
+};
+
+// --- Алиасы полей ---
+const fieldAliases = {
+    'level': 'Этажность', 
+    'tsn_ru': 'Целевое назначение', 
+    'pricepersqm_avg': 'Цена за м²', 
+    'Адрес жилого дома_max_max': 'Адрес',
+    'год ввода в эксплуатацию': 'Год постройки', 
+    'mkrn_name': 'Район',
+    'density_popul': 'Плотность (чел/га)', 
+    'density_gsi': 'GSI',
+    'density_rds': 'УДС (км/км²)', 
+    'crime_density': 'Инцидентов/га',
+    'purpose': 'Назначение',
+    'area': 'Площадь',
+    'name': 'Название',
+    'type': 'Тип'
+};
+
+// --- Canvas Renderer ---
+const myRenderer = L.canvas({ padding: 0.5 });
+
+const map = L.map('map', { center: [53.214, 63.632], zoom: 12, zoomControl: false, preferCanvas: true });
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {attribution: '© CARTO'}).addTo(map);
+L.control.zoom({ position: 'topright' }).addTo(map);
+
+// --- Конфигурация ---
+const config = {
+    level: { 
+        field: 'level', title: 'Этажность зданий', 
+        breaks: [2, 5, 9, 19], 
+        colors: ['#fce7f3', '#f472b6', '#db2777', '#831843'], 
+        labels: ['1-2', '3-5', '6-9', '10+'] 
+    },
+    year: { 
+        field: 'год ввода в эксплуатацию', title: 'Год постройки', 
+        breaks: [1960, 1975, 1990, 2005, 2015, 2025],
+        colors: ['#d1d5db', '#9ca3af', '#6b7280', '#fb923c', '#f97316', '#ea580c'],
+        labels: ['<1960', '60-75', '75-90', '90-05', '05-15', '>2015']
+    },
+    real_estate: {
+        field: 'pricepersqm_avg', title: 'Стоимость недвижимости за кв. м',
+        // Профессиональная палитра YlGnBu (Yellow-Green-Blue)
+        breaks: [230000, 320000, 390000, 440000, 530000, 633000], 
+        colors: ['#ffffcc', '#c7e9b4', '#7fcdbb', '#41b6c4', '#2c7fb8', '#253494'], 
+        labels: ['<230k', '230-320', '320-390', '390-440', '440-530', '>530k']
+    },
+    cadastre: {
+        field: 'objectid', title: 'Земельные участки',
+        colors: ['#3b82f6'], labels: ['Границы участков']
+    },
+    schools: { title: 'Школы (500м)', color: '#2563eb' },
+    detsad: { title: 'Детсады (300м)', color: '#f97316' },
+    density_popul: { 
+        field: 'density_popul', title: 'Плотность населения', 
+        breaks: [20, 60, 150, 300, 580], 
+        colors: ['#f0f9ff', '#bae6fd', '#38bdf8', '#0284c7', '#0c4a6e'],
+        labels: ['<20', '20-60', '60-150', '150-300', '>300'] 
+    },
+    density_gsi: { 
+        field: 'density_gsi', title: 'Плотность застройки', 
+        breaks: [0.05, 0.15, 0.3, 0.5, 0.8], 
+        colors: ['#f0fdf4', '#bbf7d0', '#4ade80', '#16a34a', '#14532d'],
+        labels: ['<0.05', '0.05-0.15', '0.15-0.3', '0.3-0.5', '>0.5'] 
+    },
+    density_rds: { 
+        field: 'density_rds', title: 'Плотность УДС', 
+        breaks: [10, 25, 45, 65, 82], 
+        colors: ['#fafaf9', '#e7e5e4', '#a8a29e', '#57534e', '#292524'],
+        labels: ['<10', '10-25', '25-45', '45-65', '>65'] 
+    },
+    crime_density: { 
+        field: 'crime_density', title: 'Плотность правонарушений', 
+        breaks: [2, 8, 18, 26.5], 
+        colors: ['#fff1f2', '#fda4af', '#e11d48', '#881337'],
+        labels: ['<2', '2-8', '8-18', '>18'] 
+    },
+    crime_heat: {
+        title: 'Тепловая карта преступлений', subtitle: 'Концентрация инцидентов',
+        // Профессиональный градиент "Plasma/Inferno" style (Indigo -> Magenta -> Orange -> Yellow)
+        gradient: { 0.2: '#0d0887', 0.4: '#7e03a8', 0.6: '#cc4778', 0.8: '#f89540', 1.0: '#f0f921' }
+    },
+    transport: { title: 'Общественный транспорт', subtitle: 'Маршруты и остановки' },
+    commercial: { 
+        title: 'Коммерческая активность', subtitle: 'Концентрация объектов', 
+        gradient: { 0.4: '#d8b4fe', 0.7: '#a855f7', 1.0: '#581c87' } 
+    }
+};
+
+let districtsLayer, buildsLayer, heatLayer, crimeHeatLayer, crimeHotspotsLayer, cadplotsLayer, busRoutesLayer, busStopsLayer, socialLayer;
+let currentMetric = 'level';
+let currentType = 'builds'; 
+let highlightedLayer = null;
+let allRouteNames = [];
+let myChart = null;
+let slider = null;
+let currentRange = [0, 10];
+
+// --- Аккордеон ---
+const details = document.querySelectorAll("details");
+details.forEach((targetDetail) => {
+    targetDetail.addEventListener("click", () => {
+        details.forEach((detail) => {
+            if (detail !== targetDetail) detail.removeAttribute("open");
+        });
+    });
+});
+
+// --- Функции стиля ---
+function getCategoryIndex(val, metric) {
+    if (val == null) return -1;
+    if (metric === 'cadastre') return 0;
+    
+    let num = NaN;
+    const strVal = String(val);
+    if (metric === 'year') {
+        const match = strVal.match(/(\d{4})/);
+        if (match) num = parseInt(match[0]);
+    }
+    if (isNaN(num)) num = parseFloat(strVal.replace(/[^\d.]/g, ''));
+    if (isNaN(num)) return -1;
+
+    const conf = config[metric];
+    if (!conf.breaks) return 0;
+    for (let i = 0; i < conf.breaks.length; i++) {
+        if (num <= conf.breaks[i]) return i;
+    }
+    return conf.colors.length - 1; 
+}
+
+function style(feature) {
+    if (currentMetric === 'cadastre') return { color: '#3b82f6', weight: 0.5, fillOpacity: 0.3, fillColor: '#3b82f6', interactive: true };
+
+    const conf = config[currentMetric];
+    if (!conf) return {};
+
+    const val = feature.properties[conf.field];
+    const catIndex = getCategoryIndex(val, currentMetric);
+    
+    const isVisible = (catIndex >= currentRange[0] && catIndex <= currentRange[1]) || catIndex === -1; 
+    
+    // ЛОГИКА ДЛЯ ПУСТЫХ ЗНАЧЕНИЙ (-1)
+    if (catIndex === -1) {
+        return {
+            fillColor: '#f1f5f9', // Очень светлый серый
+            weight: 0,            // БЕЗ ГРАНИЦ
+            opacity: 0,
+            color: 'transparent',
+            fillOpacity: 0.2,     // Почти прозрачный
+            interactive: true
+        };
+    }
+
+    const color = conf.colors[catIndex];
+    const strokeWidth = (currentType === 'builds') ? 0.2 : 0.8;
+
+    return { 
+        fillColor: color, 
+        weight: strokeWidth, 
+        opacity: isVisible ? 1 : 0.1, 
+        color: '#64748b', 
+        fillOpacity: isVisible ? 0.9 : 0.1,
+        interactive: true
+    };
+}
+
+function updateLayerStyle() {
+    const layerMap = { 'districts': districtsLayer, 'builds': buildsLayer, 'cadastre': cadplotsLayer };
+    const layer = layerMap[currentType];
+    if (layer) layer.eachLayer(l => l.setStyle(style(l.feature)));
+}
+
+// --- Попапы ---
+function onEachFeature(feature, layer) {
+    const props = feature.properties;
+    
+    if (currentType === 'social' && feature.geometry.type === 'Polygon') return; 
+    if (currentType === 'transport' && feature.geometry.type === 'LineString') return;
+
+    layer.on({
+        click: (e) => {
+            if (highlightedLayer && highlightedLayer.setStyle) highlightedLayer.setStyle(style(highlightedLayer.feature));
+            highlightedLayer = e.target;
+            if (highlightedLayer.setStyle) {
+                highlightedLayer.setStyle({ weight: 3, color: '#000', fillOpacity: 1 });
+                if (!L.Browser.ie) highlightedLayer.bringToFront();
+            }
+        }
+    });
+
+    let title = props['name'] || props['mkrn_name'] || props['Адрес жилого дома_max_max'] || 'Объект';
+    let rows = '';
+
+    if (feature.geometry.type === 'Point' && props.type) {
+         rows += `<tr><td class="popup-key">Тип:</td><td class="popup-val">${props.type}</td></tr>`;
+    } 
+    else if (currentType === 'transport' && props.routes_sum) {
+        title = props.name;
+        rows += `<tr><td class="popup-key">Маршрутов:</td><td class="popup-val">${props.routes_sum}</td></tr>`;
+    }
+    else {
+        for (const [key, value] of Object.entries(props)) {
+            if (value == null || key === 'gid' || key === 'objectid' || key === 'id') continue;
+            let alias = fieldAliases[key] || key;
+            if (!fieldAliases[key]) alias = alias.replace('_max_max', '');
+            rows += `<tr><td class="popup-key">${alias}:</td><td class="popup-val">${value}</td></tr>`;
+        }
+    }
+    
+    layer.bindPopup(`<div style="min-width:200px"><div class="popup-header">${title}</div><div class="popup-body"><table class="popup-table">${rows}</table></div></div>`);
+}
+
+// --- Легенда ---
+function updateLegend() {
+    const legend = document.getElementById('legend');
+    const conf = config[currentMetric];
+    
+    if (currentType.includes('heat') || currentType === 'transport' || currentType === 'cadastre' || currentType === 'social') {
+        if(slider) { slider.destroy(); slider = null; }
+        
+        let content = `<div class="legend-title">${conf.title}</div><div style="font-size:11px;margin-bottom:8px;color:#666">${conf.subtitle || ''}</div>`;
+        
+        if (conf.gradient) {
+             const grad = `linear-gradient(to right, ${Object.values(conf.gradient).join(', ')})`;
+             content += `<div style="background:${grad};height:12px;border-radius:6px;width:100%;"></div><div class="legend-labels"><span>Мин.</span><span>Макс.</span></div>`;
+        } 
+        else if (currentType === 'transport') {
+             // Исправлен цвет в легенде (Серо-синий)
+             content += `<div class="legend-item"><div style="width:12px;height:12px;border-radius:50%;background:#94a3b8;border:1px solid #475569;opacity:0.6"></div> Остановка</div>`;
+             content += `<div class="legend-item"><div style="width:20px;height:4px;background:#3b82f6;"></div> Маршрут</div>`;
+        } 
+        else if (currentType === 'cadastre') {
+             content += `<div class="legend-item"><div class="legend-color" style="background:#3b82f6"></div> Границы</div>`;
+        }
+        else if (currentType === 'social') {
+             if (currentMetric === 'schools') {
+                 content += `<div class="legend-item"><div style="width:10px;height:10px;border-radius:50%;background:#2563eb;"></div> Школа</div>`;
+                 content += `<div class="legend-item"><div style="width:14px;height:14px;border-radius:50%;background:rgba(37,99,235,0.2);border:1px dashed #2563eb"></div> Зона 500м</div>`;
+             } else {
+                 content += `<div class="legend-item"><div style="width:10px;height:10px;border-radius:50%;background:#f97316;"></div> Детсад</div>`;
+                 content += `<div class="legend-item"><div style="width:14px;height:14px;border-radius:50%;background:rgba(249,115,22,0.2);border:1px dashed #f97316"></div> Зона 300м</div>`;
+             }
+        }
+        legend.innerHTML = content;
+        return;
+    }
+
+    const steps = conf.colors.length;
+    currentRange = [0, steps - 1];
+    
+    let html = `<div class="legend-title">${conf.title}</div>`;
+    html += `<div id="slider-container"></div>`;
+    html += `<div class="legend-labels" id="slider-values"></div>`;
+    html += `<div style="display:flex; height:8px; margin-top:5px; border-radius:4px; overflow:hidden">`;
+    conf.colors.forEach(c => { html += `<div style="flex:1; background:${c}"></div>`; });
+    html += `</div>`;
+
+    legend.innerHTML = html;
+
+    const sliderDOM = document.getElementById('slider-container');
+    noUiSlider.create(sliderDOM, {
+        start: [0, steps - 1],
+        connect: true,
+        step: 1,
+        range: { 'min': 0, 'max': steps - 1 }
+    });
+    
+    slider = sliderDOM.noUiSlider;
+    const valDiv = document.getElementById('slider-values');
+    
+    slider.on('update', function (values) {
+        const i1 = Math.round(values[0]);
+        const i2 = Math.round(values[1]);
+        currentRange = [i1, i2];
+        const l1 = conf.labels[i1] || conf.breaks[i1];
+        const l2 = conf.labels[i2] || conf.breaks[i2];
+        valDiv.innerHTML = `<span>${l1}</span><span>${l2}</span>`;
+        updateLayerStyle();
+    });
+}
+
+// --- Инфопанель ---
+function updateInfoPanel() {
+    document.getElementById('descPanel').style.display = 'block';
+    document.getElementById('descTitle').innerText = config[currentMetric].title;
+    document.getElementById('descText').innerHTML = descriptions[currentMetric] || "Описание отсутствует";
+
+    const chartPanel = document.getElementById('chartPanel');
+    const ctx = document.getElementById('infoChart');
+    
+    let chartData = null;
+    let title = "";
+
+    if (currentMetric === 'cadastre') {
+        chartData = chartDataSources.land;
+        title = "Земельный фонд (га)";
+    } else if (currentMetric === 'crime_heat') {
+        chartData = chartDataSources.crime;
+        title = "Топ преступлений";
+    }
+
+    if (chartData) {
+        chartPanel.style.display = 'block';
+        document.getElementById('chartTitle').innerText = title;
+        if (myChart) myChart.destroy();
+        myChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: chartData.labels,
+                datasets: [{
+                    data: chartData.values,
+                    backgroundColor: chartData.colors,
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'right', labels: { boxWidth: 10, font: { size: 9 } } }
+                }
+            }
+        });
+    } else {
+        chartPanel.style.display = 'none';
+    }
+}
+
+// --- Создание слоя соц. объектов ---
+function createSocialLayer(geojson, type) {
+    if (!socialLayer) socialLayer = L.layerGroup();
+    socialLayer.clearLayers();
+    const radius = (type === 'schools') ? 500 : 300;
+    const color = (type === 'schools') ? '#2563eb' : '#f97316';
+    
+    geojson.features.forEach(f => {
+        const latlng = [f.geometry.coordinates[1], f.geometry.coordinates[0]];
+        L.circle(latlng, {
+            radius: radius,
+            color: color,
+            fillColor: color,
+            fillOpacity: 0.15,
+            weight: 1,
+            dashArray: '5, 5',
+            interactive: false
+        }).addTo(socialLayer);
+        
+        L.circleMarker(latlng, {
+            radius: 5,
+            color: '#fff',
+            fillColor: color,
+            fillOpacity: 1,
+            weight: 1
+        }).addTo(socialLayer).bindPopup(f.properties.name || 'Объект');
+    });
+}
+
+// --- Загрузка ---
+Promise.all([
+    fetch('kostanay_districts.geojson').then(r=>r.json()),
+    fetch('kostanay_builds.geojson').then(r=>r.json()),
+    fetch('kostanay_poi.geojson').then(r=>r.json()),
+    fetch('kostanay_bus_routes.geojson').then(r=>r.json()),
+    fetch('kostanay_bus_stops.geojson').then(r=>r.json()),
+    fetch('kostanay_cadplots.geojson').then(r=>r.json()),
+    fetch('kostanay_crime.geojson').then(r=>r.json()),
+    fetch('kostanay_crime_hotspots.geojson').then(r=>r.json()),
+    fetch('kostanay_schools.geojson').then(r=>r.json()),
+    fetch('kostanay_detsad.geojson').then(r=>r.json())
+]).then(([districts, builds, poi, routes, stops, cadplots, crime, hotspots, schools, detsad]) => {
+
+    districtsLayer = L.geoJSON(districts, { style: style, onEachFeature: onEachFeature, renderer: myRenderer });
+    buildsLayer = L.geoJSON(builds, { style: style, onEachFeature: onEachFeature, renderer: myRenderer });
+    cadplotsLayer = L.geoJSON(cadplots, { style: style, onEachFeature: onEachFeature, renderer: myRenderer });
+    
+    window.schoolsData = schools;
+    window.detsadData = detsad;
+
+    const heatPoints = poi.features.map(f => [f.geometry.coordinates[1], f.geometry.coordinates[0], 0.3]);
+    heatLayer = L.heatLayer(heatPoints, { radius: 15, blur: 18, gradient: config.commercial.gradient });
+
+    const crimePoints = crime.features.map(f => [f.geometry.coordinates[1], f.geometry.coordinates[0], 0.5]);
+    crimeHeatLayer = L.heatLayer(crimePoints, { radius: 20, blur: 15, gradient: config.crime_heat.gradient });
+    
+    crimeHotspotsLayer = L.geoJSON(hotspots, {
+        pointToLayer: (f, latlng) => L.circleMarker(latlng, { radius: 5, color: '#fff', fillColor: '#b91c1c', fillOpacity: 1, weight: 1 }),
+        onEachFeature: onEachFeature
+    });
+
+    busRoutesLayer = L.geoJSON(routes, { style: { color: '#3b82f6', weight: 4, opacity: 0.2 }, onEachFeature: onEachFeature });
+    
+    // Остановки: полупрозрачные, серо-синие
+    busStopsLayer = L.geoJSON(stops, {
+        pointToLayer: (f, latlng) => {
+             const r = 2 + (f.properties.routes_sum || 0)/4; 
+             return L.circleMarker(latlng, { 
+                 radius: Math.min(r, 8), 
+                 color: '#475569', 
+                 fillColor: '#94a3b8', 
+                 fillOpacity: 0.5, 
+                 weight: 1 
+             });
+        },
+        onEachFeature: onEachFeature
+    });
+    
+    const routesSet = new Set();
+    routes.features.forEach(f => { if(f.properties.name) routesSet.add(f.properties.name.toString()); });
+    allRouteNames = Array.from(routesSet).sort((a,b)=> a.localeCompare(b, undefined, {numeric:true}));
+    const rp = document.getElementById('routes-panel');
+    allRouteNames.forEach(n => {
+        const b = document.createElement('button');
+        b.className = 'route-select-btn'; b.innerText = n;
+        b.onclick = () => {
+            busRoutesLayer.eachLayer(l => {
+                if(l.feature.properties.name == n) { l.setStyle({color:'#ea580c', weight:6, opacity:1}); l.bringToFront(); }
+                else l.setStyle({color:'#3b82f6', weight:4, opacity:0.1});
+            });
+            document.querySelectorAll('.route-select-btn').forEach(btn=>btn.classList.remove('active'));
+            b.classList.add('active');
+        };
+        rp.appendChild(b);
+    });
+
+    switchMode('level', 'builds');
+
+}).catch(e => console.error("Ошибка загрузки:", e));
+
+// --- Переключение режимов ---
+function switchMode(metric, type) {
+    currentMetric = metric;
+    currentType = type;
+    highlightedLayer = null;
+
+    [districtsLayer, buildsLayer, heatLayer, crimeHeatLayer, crimeHotspotsLayer, cadplotsLayer, busRoutesLayer, busStopsLayer, socialLayer].forEach(l => {
+        if(l && map.hasLayer(l)) map.removeLayer(l);
+    });
+
+    if (type === 'districts') { updateLayerStyle(); map.addLayer(districtsLayer); }
+    else if (type === 'builds') { updateLayerStyle(); map.addLayer(buildsLayer); }
+    else if (type === 'cadastre') { updateLayerStyle(); map.addLayer(cadplotsLayer); }
+    else if (type === 'heat') { map.addLayer(heatLayer); }
+    
+    else if (type === 'heat_crime') { 
+        map.addLayer(crimeHeatLayer); 
+        map.addLayer(crimeHotspotsLayer); 
+        crimeHotspotsLayer.bringToFront(); 
+    }
+    
+    else if (type === 'transport') { 
+        map.addLayer(busRoutesLayer); map.addLayer(busStopsLayer); 
+        document.getElementById('routes-panel').style.display = 'flex';
+    } 
+    else if (type === 'social') {
+        const data = (metric === 'schools') ? window.schoolsData : window.detsadData;
+        createSocialLayer(data, metric);
+        map.addLayer(socialLayer);
+    }
+
+    if (type !== 'transport') document.getElementById('routes-panel').style.display = 'none';
+
+    updateLegend();
+    updateInfoPanel();
+}
+
+document.querySelectorAll('.metric-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+        document.querySelectorAll('.metric-btn').forEach(b => b.classList.remove('active'));
+        e.target.classList.add('active');
+        switchMode(e.target.dataset.metric, e.target.dataset.type);
+    });
+});
+</script>
+</body>
+</html>
